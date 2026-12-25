@@ -125,9 +125,13 @@ def intraday():
 def market():
     try:
         m = s.fetch_market()
+        lost = {"TW", "TWO"} - {r["mkt"] for r in m}       # 證交所或櫃買其中一邊沒回應時，沿用上一份
+        for r in old("m.json", []) or []:
+            if r[2] in lost:
+                m.append(dict(zip(("id", "name", "mkt", "p", "ch", "v", "pe", "pb", "yld"), r)))
         put("m.json", [[r["id"], r["name"], r["mkt"], r["p"], r["ch"], round(r["v"]), r["pe"], r["pb"], r["yld"]] for r in m])
         by = {r["id"]: r for r in m}
-        note("全市場清單", len(m) > 1000, "%d 檔（上市 %d、上櫃 %d）" % (len(m), sum(r["mkt"] == "TW" for r in m), sum(r["mkt"] == "TWO" for r in m)))
+        note("全市場清單", len(m) > 1000, "%d 檔（上市 %d、上櫃 %d）%s" % (len(m), sum(r["mkt"] == "TW" for r in m), sum(r["mkt"] == "TWO" for r in m), "，部分沿用前一份" if lost else ""))
         wrong = [(x["id"], x["name"], x["mkt"], by.get(x["id"], {}).get("name"), by.get(x["id"], {}).get("mkt")) for x in POOL
                  if x["mkt"] in ("TW", "TWO") and (x["id"] not in by or by[x["id"]]["mkt"] != x["mkt"] or by[x["id"]]["name"][:2] != x["name"][:2])]
         print("名稱核對差異", wrong)
@@ -191,13 +195,15 @@ def bonds():
         o[key] = [[d] + have[d] for d in sorted(have) if any(v is not None for v in have[d])]
         note("財政部殖利率" if key == "y" else "財政部實質利率", len(o[key]) > 1000, "%d 天，最新 %s%s" % (len(o[key]), o[key][-1][0] if o[key] else "無", bad))
     try:
-        f = lambda r: {"type": r.get("securityType"), "term": r.get("securityTerm"), "d": (r.get("auctionDate") or "")[:10], "amt": s.num(r.get("offeringAmount")), "re": r.get("reopening") == "Yes",
-                       "btc": s.num(r.get("bidToCoverRatio")), "hy": s.num(r.get("highYield")) or s.num(r.get("highInvestmentRate")), "ind": s.num(r.get("indirectBidderAccepted")), "acc": s.num(r.get("competitiveAccepted"))}
+        g = lambda r, *k: next((r[x] for x in k if r.get(x)), "")
+        f = lambda r: {"type": g(r, "type", "securityType"), "term": g(r, "securityTerm"), "d": g(r, "competitiveAuctionCloseDate", "auctionDate")[:10], "amt": s.num(r.get("offeringAmount")),
+                       "re": r.get("reopening") == "Yes", "frn": r.get("floatingRate") == "Yes", "btc": s.num(r.get("bidToCoverRatio")), "hy": s.num(r.get("highYield")),
+                       "ind": s.num(g(r, "indirectBiddersCompetitiveParAwarded", "indirectBidderAccepted")), "acc": s.num(g(r, "subtotalCompetitiveParAwardedInsideOfOfferingAmount", "competitiveAccepted"))}
         base = "https://www.treasurydirect.gov/TA_WS/securities/"
         up = [f(r) for r in json.loads(s.get(base + "upcoming?format=json", 30))]
         done = [f(r) for r in json.loads(s.get(base + "auctioned?format=json&days=45", 30))]
         o["up"] = sorted(up, key=lambda r: r["d"])
-        o["done"] = sorted([r for r in done if r["type"] in ("Note", "Bond", "TIPS") and r["btc"]], key=lambda r: r["d"], reverse=True)[:14]
+        o["done"] = sorted([r for r in done if r["type"] in ("Note", "Bond", "TIPS") and not r["frn"] and r["btc"] and r["d"]], key=lambda r: r["d"], reverse=True)[:14]
         note("美債標售", True, "即將 %d 場，近期結果 %d 場" % (len(o["up"]), len(o["done"])))
     except Exception as e:
         note("美債標售", False, e)

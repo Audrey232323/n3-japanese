@@ -139,11 +139,14 @@ def fetch_market():
 
     err = None
     for f in (twse, tpex):
-        try:
-            f()
-        except Exception as e:
-            err = e
-            print("  [市場清單]", f.__name__, e)
+        for n in range(3):
+            try:
+                f()
+                break
+            except Exception as e:
+                err = e
+                print("  [市場清單]", f.__name__, e)
+                time.sleep(3 * (n + 1) if n < 2 else 0)
     if not out:
         raise err or RuntimeError("沒有資料")
     return list(out.values())
