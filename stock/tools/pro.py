@@ -129,7 +129,6 @@ def bondnews():
         dup = next((k for k in keep[-160:] if k["l"] == r["l"] and k["d"][:10] >= (datetime.strptime(r["d"][:10], "%Y-%m-%d") - timedelta(days=2)).strftime("%Y-%m-%d") and len(g & k["_g"]) / max(1, min(len(g), len(k["_g"]))) > .62), None)
         if dup:
             dup["m"] = dup.get("m", 0) + 1 + r.get("m", 0)
-            dup["c"] = list(dict.fromkeys(dup["c"] + r["c"]))
             continue
         keep.append({**r, "_g": g})
     for k in keep:
@@ -529,7 +528,7 @@ def twmarket():
 
 
 # ================= 美股財報（Yahoo） =================
-YF = {"TotalRevenue": "rev", "GrossProfit": "gp", "OperatingIncome": "op", "NetIncome": "ni", "DilutedEPS": "eps", "FreeCashFlow": "fcf", "OperatingCashFlow": "ocf", "StockholdersEquity": "eq", "TotalAssets": "as", "TotalDebt": "debt", "CurrentAssets": "ca", "CurrentLiabilities": "cl"}
+YF = {"OperatingRevenue": "rev", "OrdinarySharesNumber": "sh", "NetIncomeCommonStockholders": "nic", "GrossProfit": "gp", "OperatingIncome": "op", "NetIncome": "ni", "FreeCashFlow": "fcf", "OperatingCashFlow": "ocf", "StockholdersEquity": "eq", "TotalAssets": "as", "TotalDebt": "debt", "CurrentAssets": "ca", "CurrentLiabilities": "cl"}
 
 
 def usfin(ids):
@@ -537,20 +536,28 @@ def usfin(ids):
         try:
             ty = ",".join(["quarterly" + k for k in YF] + ["annual" + k for k in YF] + ["trailingPeRatio", "trailingMarketCap", "trailingPbRatio", "trailingForwardPeRatio"])
             u = "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/%s?symbol=%s&type=%s&period1=1420070400&period2=%d" % (i, i, ty, time.time())
-            q, a, t = {}, {}, {}
+            q, a, t, cur, sg = {}, {}, {}, "", {}
             for r in json.loads(s.get(u, 30))["timeseries"]["result"]:
                 k = r["meta"]["type"][0]
                 for x in r.get(k) or []:
                     if not x:
                         continue
                     v = x["reportedValue"]["raw"]
+                    cur = x.get("currencyCode") or cur
+                    if k.endswith("OperatingRevenue"):
+                        for z, n in (("b", "businessSegmentData"), ("g", "geographicSegmentData")):
+                            if x.get(n) and x["asOfDate"] >= sg.get(z, {}).get("d", ""):
+                                sg[z] = {"d": x["asOfDate"], "p": x.get("periodType"), "r": [[y["segmentName"], y["dataValue"]] for y in x[n] if y.get("dataValue")]}
                     if k.startswith("trailing"):
                         t[k[8:]] = v
                     else:
                         (q if k[0] == "q" else a).setdefault(x["asOfDate"], {})[YF[k[9:] if k[0] == "q" else k[6:]]] = v
             if not a and not q:
                 return 0
-            ctx["put"]("us/%s.json" % i, {"q": [[d, q[d]] for d in sorted(q)][-9:], "a": [[d, a[d]] for d in sorted(a)][-6:], "t": t})
+            for z in list(q.values()) + list(a.values()):         # 沒有現成的每股盈餘：歸屬普通股淨利除以期末股數
+                if cur == "USD" and i != "BRK-B" and z.get("sh") and z.get("nic") is not None:
+                    z["eps"] = round(z["nic"] / z["sh"], 3)
+            ctx["put"]("us/%s.json" % i, {"cur": cur, "seg": sg, "q": [[d, q[d]] for d in sorted(q)][-9:], "a": [[d, a[d]] for d in sorted(a)][-6:], "t": t})
             return 1
         except Exception as e:
             print("  [美股財報]", i, e)

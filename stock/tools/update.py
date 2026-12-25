@@ -81,6 +81,10 @@ def quotes():
             b = [x for x in (old("h/%s.json" % i) or {"b": []})["b"] if x[0] < v["d"]]
             if b and abs(v["p"] / b[-1][4] - 1) < .5:
                 v["prev"] = b[-1][4]
+    y = (old("b.json", {}) or {}).get("y") or []
+    for i, c in {"US5Y": 6, "US10Y": 8, "US30Y": 10}.items():       # 財政部已公布當天收盤時，用官方數字，全站一致
+        if len(y) > 1 and i in got and y[-1][0] >= got[i]["d"] and y[-1][c] and y[-2][c]:
+            got[i].update(p=y[-1][c], prev=y[-2][c], d=y[-1][0], t="官方收盤")
     s.QUOTES.update(got)
     put("q.json", {"at": int(time.time()), "q": {**prev, **got}})
 
@@ -203,8 +207,8 @@ def bonds():
                        "re": r.get("reopening") == "Yes", "frn": r.get("floatingRate") == "Yes", "btc": s.num(r.get("bidToCoverRatio")), "hy": s.num(r.get("highYield")),
                        "ind": s.num(g(r, "indirectBiddersCompetitiveParAwarded", "indirectBidderAccepted")), "acc": s.num(g(r, "subtotalCompetitiveParAwardedInsideOfOfferingAmount", "competitiveAccepted"))}
         base = "https://www.treasurydirect.gov/TA_WS/securities/"
-        up = [f(r) for r in json.loads(s.get(base + "upcoming?format=json", 30))]
-        done = [f(r) for r in json.loads(s.get(base + "auctioned?format=json&days=45", 30))]
+        up = [f(r) for r in json.loads(pro.retry(lambda: s.get(base + "upcoming?format=json", 30)))]
+        done = [f(r) for r in json.loads(pro.retry(lambda: s.get(base + "auctioned?format=json&days=45", 30)))]
         o["up"] = sorted(up, key=lambda r: r["d"])
         o["done"] = sorted([r for r in done if r["type"] in ("Note", "Bond", "TIPS") and not r["frn"] and r["btc"] and r["d"]], key=lambda r: r["d"], reverse=True)[:14]
         note("美債標售", True, "即將 %d 場，近期結果 %d 場" % (len(o["up"]), len(o["done"])))
