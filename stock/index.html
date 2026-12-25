@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>看盤台</title>
+<meta name="claude:search" content="台股與美股看盤網站：自選股、K 線圖、技術指標、綜合評分、歷史價格查詢、多檔比較、選股、策略回測、庫存損益、到價警示與看盤計畫。白底藍色介面，紅漲綠跌，手機與電腦都能用。資料來自證交所、Yahoo 與 FinMind，由程式定時更新。Stock dashboard, charting, screener and backtest in Traditional Chinese.">
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#0e1013" media="(prefers-color-scheme:dark)">
+<meta name="apple-mobile-web-app-title" content="看盤台"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="nav" aria-label="主選單"></nav>
+<div id="shell">
+  <header id="top">
+    <form id="sf" role="search"><label class="sr" for="q">搜尋股票</label><input id="q" type="search" placeholder="輸入代號或名稱，例如 2330" autocomplete="off"><div id="sr" hidden></div></form>
+    <button id="mk" type="button" title="更新報價"></button>
+  </header>
+  <p id="demo" hidden><b>示範模式</b>　所有價格、財報與法人數字都是模擬的，不是真實行情。真實即時報價請用電腦上的即時版。</p>
+  <main id="app"><p class="empty">載入中</p></main>
+  <footer>評分、訊號與推估由固定公式計算，只供研究參考，不是投資建議。過去表現不代表未來結果。</footer>
+</div>
+<dialog id="dlg"></dialog><div id="toast" role="status" aria-live="polite"></div><i id="probe" hidden></i>
+<script>window.SITE=true;/*LIVE*/</script>
+<script src="core.js"></script><script src="charts.js"></script><script src="site.js"></script><script src="app.js"></script>
+</body>
+</html>

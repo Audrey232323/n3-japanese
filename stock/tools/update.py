@@ -73,6 +73,11 @@ def quotes():
             else:
                 bad = v
     note("Yahoo 報價", n >= len(rest) * .7, "%d/%d 檔 %s" % (n, len(rest), bad or ""))
+    for i, v in got.items():          # Yahoo 的昨收不一定可靠，以日線前一日收盤為準
+        if v["src"] == "Yahoo":
+            b = [x for x in (old("h/%s.json" % i) or {"b": []})["b"] if x[0] < v["d"]]
+            if b and abs(v["p"] / b[-1][4] - 1) < .5:
+                v["prev"] = b[-1][4]
     s.QUOTES.update(got)
     put("q.json", {"at": int(time.time()), "q": {**prev, **got}})
 
@@ -81,6 +86,10 @@ def histories():
     def one(i):
         for n in range(3):
             try:
+                if i == "TWOII":
+                    bars = s.tpex_index()
+                    put("h/%s.json" % i, {"b": [[b["d"], b["o"], b["h"], b["l"], b["c"], b["v"], b["a"]] for b in bars], "v": []})
+                    return i, len(bars)
                 r = s.yahoo(s.ysym(i), "10y", "1d", "&events=div")
                 bars = s.parse_chart(r, 1 if MKT[i] in ("US", "IDX") else 1000)
                 if len(bars) < 30:
@@ -134,7 +143,6 @@ def funds(by):
     age = {i: (old("f/%s.json" % i) or {}).get("at", 0) for i in tw}
     todo = sorted(tw, key=lambda i: age[i])[:50]
     n, err = 0, ""
-    s.STATE = lambda: {"push": {"finmind": os.environ.get("FINMIND_TOKEN", "")}}
     s.history = lambda i: {"divs": []}
     s.market = lambda: list(by.values())
     for i in todo:
@@ -165,9 +173,11 @@ def news():
 
 
 quotes()
+s.STATE = lambda: {"push": {"finmind": os.environ.get("FINMIND_TOKEN", "")}}
 if MODE == "full":
     by = market()
     histories()
+    quotes()
     intraday()
     funds(by)
     news()

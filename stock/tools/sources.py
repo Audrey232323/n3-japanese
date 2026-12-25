@@ -196,13 +196,21 @@ def parse_chart(r, unit):
             continue
         d = datetime.fromtimestamp(t, tz).strftime("%Y-%m-%d")
         a = adj[i] if i < len(adj) and adj[i] else c
-        rows[d] = {"d": d, "o": round(o, 4), "h": round(h, 4), "l": round(l, 4), "c": round(c, 4),
+        rows[d] = {"d": d, "o": round(o, 4), "h": round(max(o, h, c), 4), "l": round(min(o, l, c), 4), "c": round(c, 4),
                    "v": round((q["volume"][i] or 0) / unit), "a": round(a, 4)}
     return [rows[k] for k in sorted(rows)]
 
 
+def tpex_index():
+    """櫃買指數：Yahoo 已停供，改用 FinMind"""
+    return [{"d": r["date"], "o": r["open"], "h": r["max"], "l": r["min"], "c": r["close"], "v": round(r["Trading_money"] / 1e8), "a": r["close"]}
+            for r in finmind("TaiwanStockPrice", "TPEx", 3650) if r["close"] > 0 and r["open"] > 0]
+
+
 def history(sid):
     def f():
+        if sid == "TWOII":
+            return {"bars": tpex_index(), "divs": []}
         r = yahoo(ysym(sid), "10y", "1d", "&events=div")
         bars = parse_chart(r, 1 if mkt_of(sid) in ("US", "IDX") else 1000)
         if not bars:
@@ -226,12 +234,14 @@ def intraday(sid):
 
 # ---------- 即時報價 ----------
 def yquote(sid):
-    m = yahoo(ysym(sid), "1d", "5m")["meta"]
+    res = yahoo(ysym(sid), "1d", "5m")
+    m, qs = res["meta"], (res["indicators"]["quote"] or [{}])[0]
+    first = next((x for x in qs.get("open") or [] if x), None)
     tz = timezone(timedelta(seconds=m.get("gmtoffset", 28800)))
     t = datetime.fromtimestamp(m["regularMarketTime"], tz)
     unit = 1 if mkt_of(sid) in ("US", "IDX") else 1000
     p = m["regularMarketPrice"]
-    return {"p": p, "prev": m.get("previousClose") or m.get("chartPreviousClose") or p, "o": m.get("regularMarketOpen"),
+    return {"p": p, "prev": m.get("previousClose") or m.get("chartPreviousClose") or p, "o": m.get("regularMarketOpen") or first,
             "h": m.get("regularMarketDayHigh") or p, "l": m.get("regularMarketDayLow") or p, "v": round((m.get("regularMarketVolume") or 0) / unit),
             "d": t.strftime("%Y-%m-%d"), "t": t.strftime("%H:%M:%S"), "src": "Yahoo", "ts": m["regularMarketTime"]}
 

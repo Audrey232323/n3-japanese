@@ -278,9 +278,19 @@ const Core = (() => {
     return {pe:etf?null:last(per).pe,pb:etf?null:last(per).pb,yld:s.yld,per,rev,eps,inst,margin,divs}; };
   const simDay = (s,q) => { const r=rng('day'+s.id+q.d), n=54, w=[0]; for(let i=1;i<=n;i++) w.push(w[i-1]+gauss(r)); const o=[]; for(let i=0;i<=n;i++){ const f=i/n, br=(w[i]-f*w[n])*(q.h-q.l)*.09; const m=540+i*5; o.push({t:`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`,p:clamp(q.o+(q.p-q.o)*f+br,q.l,q.h),v:Math.round(q.v/n*(.4+r()+(i<5||i>n-4?1.6:0)))}); } o[n].p=q.p; return o; };
 
-  const unpack = r => r.map(([d,o,h,l,c,v,a])=>({d,o,h,l,c,v,a}));
+  /* 台股單日漲跌有 10% 上限；出現 -45% 以上的落差代表股票分割沒還原，把分割前的價格換算過來 */
+  const fixSplit = b => { for(let i=b.length-1;i>0;i--){ const q=b[i].c/b[i-1].c; if(q>.55) continue; const n=Math.round(1/q); if(n<2||Math.abs(q*n-1)>.12) continue; for(let j=0;j<i;j++){ const x=b[j]; x.o/=n;x.h/=n;x.l/=n;x.c/=n;x.a/=n;x.v*=n; } } return b; };
+  const unpack = (r,tw) => { const b=r.map(([d,o,h,l,c,v,a])=>({d,o,h,l,c,v,a})); return tw?fixSplit(b):b; };
+  /* 近一年現金股利 ÷ 現價（給沒有官方殖利率的 ETF 與美股用） */
+  const ttmYield = (v,p) => { const d=new Date(); d.setFullYear(d.getFullYear()-1); const s=iso(d); return p?v.filter(x=>x[0]>=s).reduce((a,x)=>a+x[1],0)/p*100:null; };
+  /* 每次除息後，幾個交易日回到除息前收盤價 */
+  const fillDays = (b,v) => v.map(([d,a])=>{ const i=b.findIndex(x=>x.d>=d); if(i<1) return null; const t=b[i-1].c; let k=-1; for(let j=i;j<b.length;j++) if(b[j].h>=t){k=j-i+1;break;} return {d:b[i].d,a,pre:t,y:a/t,n:k<0?null:k,wait:b.length-i}; }).filter(Boolean);
+  /* 市場溫度：站上均線的比例、平均 RSI、大盤位置，四項平均 */
+  const heatOf = (R,ix) => { const f=g=>mean(R.map(g)), a=f(r=>r.p>r.m20?1:0), b=f(r=>r.p>r.m60?1:0), c=clamp((f(r=>r.rsi)-30)/40,0,1), d=ix?((ix.p>ix.m20?1:0)+(ix.p>ix.m60?1:0)+(ix.p>ix.m240?1:0))/3:.5, t=Math.round((a+b+c+d)*25); return {t,a,b,rsi:f(r=>r.rsi),d,label:t>=80?'過熱':t>=60?'偏熱':t>=40?'中性':t>=20?'偏冷':'冰冷'}; };
+  const summary = (s,b,f) => { const t=compute(b),i=b.length-1,sc=score(b,t,f||{}),pf=perf(b),lv=levels(b,t),p=plan(b,t,lv,x=>x),c=t.c,g=n=>i>=n?c[i]/c[i-n]-1:null; f=f||{};
+    return {sc:sc.tot,fs:sc.facets.map(x=>x.s),p:c[i],rsi:t.rsi[i],m20:t.ma20[i],m60:t.ma60[i],m240:t.ma240[i],vr:t.v20[i]?t.v5[i]/t.v20[i]:null,v20:t.v20[i],dh:c[i]/lv.hi-1,dl:c[i]/lv.lo-1,vol:pf.vol,y1:pf.y1,d5:g(5),d20:g(20),d60:g(60),pe:f.pe??null,pb:f.pb??null,yld:f.yld??null,fi:f.inst?.length?f.inst.slice(-5).reduce((a,x)=>a+x.f,0):null,ti:f.inst?.length?f.inst.slice(-5).reduce((a,x)=>a+x.t,0):null,yoy:f.rev?.length?last(f.rev).yoy:null,sig:signals(b,t,3).slice(0,4),sp:c.slice(-62),r:p.r,s:p.s,d:b[i].d}; };
   /* 把最新報價併進日線：同一天就更新，新的一天就接上 */
   const merge = (h,q) => { const b=h.slice(), l=b[b.length-1]; if(!q||!q.p||q.est||!l) return b; const n={d:q.d,o:q.o||q.p,h:Math.max(q.h||q.p,q.p),l:Math.min(q.l||q.p,q.p),c:q.p,v:q.v||l.v,a:q.p}; if(q.d===l.d) b[b.length-1]={...n,o:q.o||l.o,v:Math.max(q.v||0,l.v||0)}; else if(q.d>l.d&&q.o) b.push(n); return b; };
-  return {unpack,merge,POOL,INDEX,EVENTS,STRATS,last,mean,std,clamp,quant,iso,rng,gauss,roundTick,sma,ema,rsi,kd,macd,boll,atr,obv,compute,adjust,group,rets,mdd,perf,align,corr,beta,levels,signals,eventStats,score,tips,plan,cone,season,backtest,dca,positions,parseCSV,simBars,simFund,simDay,since};
+  return {unpack,merge,ttmYield,fillDays,heatOf,summary,POOL,INDEX,EVENTS,STRATS,last,mean,std,clamp,quant,iso,rng,gauss,roundTick,sma,ema,rsi,kd,macd,boll,atr,obv,compute,adjust,group,rets,mdd,perf,align,corr,beta,levels,signals,eventStats,score,tips,plan,cone,season,backtest,dca,positions,parseCSV,simBars,simFund,simDay,since};
 })();
 if(typeof module!=='undefined') module.exports=Core;
