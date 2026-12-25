@@ -1,12 +1,14 @@
 name: 看盤台資料更新
 on:
   schedule:
-    - cron: '55 0 * * 1-5'       # 台股 08:55 起
-    - cron: '10,25,40,55 1-5 * * 1-5'
-    - cron: '35 6 * * 1-5'       # 14:35 收盤整理
-    - cron: '20 9 * * 1-5'       # 17:20 法人、融資券
-    - cron: '7,37 14-20 * * 1-5' # 美股盤中
-    - cron: '25 21 * * 1-5'      # 美股收盤（台北清晨）
+    # GitHub 的排程常會延遲或漏跑，所以每個時段都放多個啟動點；任何一個成功就會跑完整段盤中
+    - cron: '41,53 0 * * 1-5'       # 台股開盤前 08:41、08:53
+    - cron: '7,22,37,52 1-4 * * 1-5' # 盤中補啟動
+    - cron: '36,51 6 * * 1-5'       # 14:36 收盤整理
+    - cron: '23 9 * * 1-5'          # 17:23 法人、融資券
+    - cron: '33,47 12 * * 1-5'      # 20:33 晚間通知前
+    - cron: '7,37 14-20 * * 1-5'    # 美股盤中
+    - cron: '19,49 21 * * 1-5'      # 美股收盤（台北清晨）
   workflow_dispatch:
   push:
     branches: [main]
@@ -19,7 +21,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
         with: {path: src}
@@ -40,14 +42,20 @@ jobs:
             git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" stock-data
             rm -rf .git; cd ..
           }
+          hm=$(date -u +%H%M); hm=$((10#$hm)); wd=$(date -u +%u)
+          if [ "$CRON" = '41,53 0 * * 1-5' ] || [ "$CRON" = '7,22,37,52 1-4 * * 1-5' ]; then
+            # 台股盤中：每 90 秒更新，一路跑到 13:40；休市日看到報價日期不是今天就提早結束
+            [ "$hm" -ge 540 ] && exit 0
+            n=0
+            while [ "$((10#$(date -u +%H%M)))" -lt 540 ]; do
+              f=""; [ $((n % 6)) = 1 ] && f="--day"
+              python3 src/stock/tools/update.py data quotes $f && pub || true
+              if [ "$((10#$(date -u +%H%M)))" -gt 115 ] && ! grep -q "\"TWII\":{[^}]*\"d\":\"$(TZ=Asia/Taipei date +%F)\"" data/q.json; then echo "今日休市"; break; fi
+              n=$((n+1)); sleep 90
+            done
+            exit 0
+          fi
           case "$CRON" in
-            '55 0 * * 1-5'|'10,25,40,55 1-5 * * 1-5')
-              # 盤中每次約跑 13 分鐘，每 90 秒更新一次報價；收盤後就停
-              end=$(( $(date +%s) + 780 )); n=0
-              while [ "$(date +%s)" -lt "$end" ] && [ "$(date -u +%H%M)" -lt 0540 ]; do
-                python3 src/stock/tools/update.py data quotes $([ $((n % 4)) = 1 ] && echo --day) && pub
-                n=$((n+1)); sleep 90
-              done ;;
-            '7,37 14-20 * * 1-5') python3 src/stock/tools/update.py data quotes --day && pub ;;
+            '7,37 14-20 * * 1-5'|'33,47 12 * * 1-5') python3 src/stock/tools/update.py data quotes --day && pub ;;
             *) python3 src/stock/tools/update.py data full && pub ;;
           esac

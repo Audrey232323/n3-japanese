@@ -71,7 +71,27 @@ const Core = (() => {
     ['TSM','台積電ADR','US','美股',100,.02,20,2],
     ['NFLX','Netflix','US','美股',100,.02,20,2],
     ['SPY','標普500ETF','US','美股',100,.02,20,2],
-    ['QQQ','那斯達克100ETF','US','美股',100,.02,20,2]]),
+    ['QQQ','那斯達克100ETF','US','美股',100,.02,20,2],
+    ['00679B','元大美債20年','TWO','債券ETF',30,.008,null,4],
+    ['00687B','國泰20年美債','TWO','債券ETF',30,.008,null,4],
+    ['00795B','中信美國公債20年','TWO','債券ETF',30,.008,null,4],
+    ['00764B','群益25年美債','TWO','債券ETF',30,.008,null,4],
+    ['00931B','統一美債20年','TWO','債券ETF',30,.008,null,4],
+    ['00696B','富邦美債20年','TWO','債券ETF',30,.008,null,4],
+    ['00697B','元大美債7-10','TWO','債券ETF',30,.008,null,4],
+    ['00719B','元大美債1-3','TWO','債券ETF',30,.008,null,4],
+    ['00937B','群益ESG投等債20+','TWO','債券ETF',30,.008,null,4],
+    ['00772B','中信高評級公司債','TWO','債券ETF',30,.008,null,4],
+    ['00720B','元大投資級公司債','TWO','債券ETF',30,.008,null,4],
+    ['00933B','國泰10Y+金融債','TWO','債券ETF',30,.008,null,4],
+    ['SHY','美債1-3年','US','債券ETF',90,.01,null,4],
+    ['IEF','美債7-10年','US','債券ETF',90,.01,null,4],
+    ['TLT','美債20年以上','US','債券ETF',90,.01,null,4],
+    ['EDV','美國零息長債','US','債券ETF',90,.01,null,4],
+    ['TMF','三倍做多長債','US','債券ETF',90,.01,null,4],
+    ['TIP','抗通膨債','US','債券ETF',90,.01,null,4],
+    ['LQD','投資級公司債','US','債券ETF',90,.01,null,4],
+    ['HYG','非投資級債','US','債券ETF',90,.01,null,4]]),
   ].map(([id,name,mkt,sector,base,vol,pe,yld]) => ({id,name,mkt,sector,base,vol,pe,yld}));
   const INDEX = [
     {id:'TWII',name:'加權指數',mkt:'IDX',sector:'指數',base:28000,vol:.011},
@@ -82,6 +102,8 @@ const Core = (() => {
     {id:'USDTWD',name:'美元台幣',mkt:'IDX',sector:'匯率',base:32,vol:.003},
   ];
 
+  /* 利率、波動、期貨、商品：只看走勢，不評分 */
+  const RATES = [['US3M','美債3個月','利率'],['US5Y','美債5年','利率'],['US10Y','美債10年','利率'],['US30Y','美債30年','利率'],['MOVE','MOVE 債市波動','波動'],['VIX','VIX 股市波動','波動'],['DXY','美元指數','匯率'],['ESF','S&P 500 期貨','期貨'],['NQF','那斯達克期貨','期貨'],['XAU','黃金','商品'],['OIL','西德州原油','商品']].map(([id,name,sector])=>({id,name,mkt:'IDX',sector,rate:true}));
   /* ---------- 小工具 ---------- */
   const last = a => a[a.length-1];
   const mean = a => a.length ? a.reduce((s,x)=>s+x,0)/a.length : 0;
@@ -287,10 +309,20 @@ const Core = (() => {
   const fillDays = (b,v) => v.map(([d,a])=>{ const i=b.findIndex(x=>x.d>=d); if(i<1) return null; const t=b[i-1].c; let k=-1; for(let j=i;j<b.length;j++) if(b[j].h>=t){k=j-i+1;break;} return {d:b[i].d,a,pre:t,y:a/t,n:k<0?null:k,wait:b.length-i}; }).filter(Boolean);
   /* 市場溫度：站上均線的比例、平均 RSI、大盤位置，四項平均 */
   const heatOf = (R,ix) => { const f=g=>mean(R.map(g)), a=f(r=>r.p>r.m20?1:0), b=f(r=>r.p>r.m60?1:0), c=clamp((f(r=>r.rsi)-30)/40,0,1), d=ix?((ix.p>ix.m20?1:0)+(ix.p>ix.m60?1:0)+(ix.p>ix.m240?1:0))/3:.5, t=Math.round((a+b+c+d)*25); return {t,a,b,rsi:f(r=>r.rsi),d,label:t>=80?'過熱':t>=60?'偏熱':t>=40?'中性':t>=20?'偏冷':'冰冷'}; };
+  /* ---------- 美債 ---------- */
+  const TEN = ['3個月','6個月','1年','2年','3年','5年','7年','10年','20年','30年'];
+  /* y：財政部殖利率 [[日期,3月,6月,1,2,3,5,7,10,20,30],...]；回傳某天（含）以前最近一筆的索引 */
+  const yAt = (y,d,strict) => { let lo=0,hi=y.length-1,k=-1; while(lo<=hi){ const m=lo+hi>>1; if(strict?y[m][0]<d:y[m][0]<=d){k=m;lo=m+1;}else hi=m-1; } return k; };
+  /* 用近兩年每週資料實測：殖利率上升 1 個百分點，ETF 價格平均變動多少。台灣掛牌的對應前一天美國收盤，並扣除匯率影響 */
+  const sens = (b,y,col,fx) => { const a=adjust(b).slice(-505), P=[]; for(let i=a.length-1;i>=5;i-=5){ const p=a[i],q=a[i-5],m=yAt(y,p.d,!!fx),n=yAt(y,q.d,!!fx); if(m<0||n<0||y[m][col]==null||y[n][col]==null) continue; let z=0; if(fx){ const f=d=>{let k=fx.length-1;while(k>0&&fx[k].d>d)k--;return fx[k].c}; z=f(p.d)/f(q.d)-1; } P.push([y[m][col]-y[n][col],z,p.c/q.c-1]); }
+    if(P.length<40) return null; const M=[0,1,2].map(k=>mean(P.map(x=>x[k]))), s=(i,j)=>P.reduce((t,x)=>t+(x[i]-M[i])*(x[j]-M[j]),0), A=s(0,0),B=s(0,1),C=s(1,1),D=s(0,2),E=s(1,2),V=s(2,2); let b1,b2=0; if(fx&&C>0){ const det=A*C-B*B; b1=(D*C-E*B)/det; b2=(A*E-B*D)/det; } else b1=D/A; const res=P.reduce((t,x)=>t+((x[2]-M[2])-b1*(x[0]-M[0])-b2*(x[1]-M[1]))**2,0); return {k:b1,r2:1-res/V,n:P.length}; };
+  /* 10 年期單日大幅變動時，市場當天（台灣為下一個交易日）的平均表現 */
+  const react = (y,col,b,next,th=.08) => { const m=new Map(b.map((x,i)=>[x.d,i])), up=[],dn=[],X=[],Y=[]; for(let i=1;i<y.length;i++){ const dy=y[i][col]-y[i-1][col]; let k; if(next){ let lo=0,hi=b.length-1; k=-1; while(lo<=hi){const q=lo+hi>>1; if(b[q].d>y[i][0]){k=q;hi=q-1;}else lo=q+1;} } else k=m.get(y[i][0]); if(!(k>0)) continue; const r=b[k].c/b[k-1].c-1; X.push(dy);Y.push(r); if(dy>=th-1e-9) up.push(r); else if(dy<=-th+1e-9) dn.push(r); }
+    const g=a=>({n:a.length,avg:a.length?mean(a):null,win:a.length?a.filter(x=>x>0).length/a.length:null}); return {up:g(up),dn:g(dn),c60:corr(X.slice(-60),Y.slice(-60)),c250:corr(X.slice(-250),Y.slice(-250))}; };
   const summary = (s,b,f) => { const t=compute(b),i=b.length-1,sc=score(b,t,f||{}),pf=perf(b),lv=levels(b,t),p=plan(b,t,lv,x=>x),c=t.c,g=n=>i>=n?c[i]/c[i-n]-1:null; f=f||{};
     return {sc:sc.tot,fs:sc.facets.map(x=>x.s),p:c[i],rsi:t.rsi[i],m20:t.ma20[i],m60:t.ma60[i],m240:t.ma240[i],vr:t.v20[i]?t.v5[i]/t.v20[i]:null,v20:t.v20[i],dh:c[i]/lv.hi-1,dl:c[i]/lv.lo-1,vol:pf.vol,y1:pf.y1,d5:g(5),d20:g(20),d60:g(60),pe:f.pe??null,pb:f.pb??null,yld:f.yld??null,fi:f.inst?.length?f.inst.slice(-5).reduce((a,x)=>a+x.f,0):null,ti:f.inst?.length?f.inst.slice(-5).reduce((a,x)=>a+x.t,0):null,yoy:f.rev?.length?last(f.rev).yoy:null,sig:signals(b,t,3).slice(0,4),sp:c.slice(-62),r:p.r,s:p.s,d:b[i].d}; };
   /* 把最新報價併進日線：同一天就更新，新的一天就接上 */
   const merge = (h,q) => { const b=h.slice(), l=b[b.length-1]; if(!q||!q.p||q.est||!l) return b; const n={d:q.d,o:q.o||q.p,h:Math.max(q.h||q.p,q.p),l:Math.min(q.l||q.p,q.p),c:q.p,v:q.v||l.v,a:q.p}; if(q.d===l.d) b[b.length-1]={...n,o:q.o||l.o,v:Math.max(q.v||0,l.v||0)}; else if(q.d>l.d&&q.o) b.push(n); return b; };
-  return {unpack,merge,ttmYield,fillDays,heatOf,summary,POOL,INDEX,EVENTS,STRATS,last,mean,std,clamp,quant,iso,rng,gauss,roundTick,sma,ema,rsi,kd,macd,boll,atr,obv,compute,adjust,group,rets,mdd,perf,align,corr,beta,levels,signals,eventStats,score,tips,plan,cone,season,backtest,dca,positions,parseCSV,simBars,simFund,simDay,since};
+  return {RATES,TEN,yAt,sens,react,unpack,merge,ttmYield,fillDays,heatOf,summary,POOL,INDEX,EVENTS,STRATS,last,mean,std,clamp,quant,iso,rng,gauss,roundTick,sma,ema,rsi,kd,macd,boll,atr,obv,compute,adjust,group,rets,mdd,perf,align,corr,beta,levels,signals,eventStats,score,tips,plan,cone,season,backtest,dca,positions,parseCSV,simBars,simFund,simDay,since};
 })();
 if(typeof module!=='undefined') module.exports=Core;

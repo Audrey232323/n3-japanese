@@ -29,7 +29,7 @@ def old(name, default=None):
         return default
 
 
-POOL = json.loads(subprocess.check_output(["node", "-e", "const C=require(process.argv[1]);console.log(JSON.stringify([...C.INDEX,...C.POOL].map(x=>({id:x.id,name:x.name,mkt:x.mkt}))))", os.path.join(HERE, "..", "core.js")]))
+POOL = json.loads(subprocess.check_output(["node", "-e", "const C=require(process.argv[1]);console.log(JSON.stringify([...C.INDEX,...C.RATES,...C.POOL].map(x=>({id:x.id,name:x.name,mkt:x.mkt}))))", os.path.join(HERE, "..", "core.js")]))
 IDS = [x["id"] for x in POOL]
 MKT = {x["id"]: x["mkt"] for x in POOL}
 s.mkt_of = lambda i: MKT.get(i) or ("US" if not i[0].isdigit() else "TW")
@@ -158,8 +158,54 @@ def funds(by):
     note("財報與法人", n >= len(todo) * .7, "更新 %d/%d 檔 %s" % (n, len(todo), err))
 
 
+COLS = ["BC_3MONTH", "BC_6MONTH", "BC_1YEAR", "BC_2YEAR", "BC_3YEAR", "BC_5YEAR", "BC_7YEAR", "BC_10YEAR", "BC_20YEAR", "BC_30YEAR"]
+
+
+def treasury(kind, cols, year):
+    """美國財政部官方每日殖利率（整年）"""
+    x = s.get("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=%s&field_tdr_date_value=%d" % (kind, year), 60)
+    d = "{http://schemas.microsoft.com/ado/2007/08/dataservices}"
+    out = {}
+    for p in s.ET.fromstring(x).iter("{http://schemas.microsoft.com/ado/2007/08/dataservices/metadata}properties"):
+        day = (p.findtext(d + "NEW_DATE") or "")[:10]
+        if day:
+            out[day] = [s.num(p.findtext(d + c)) for c in cols]
+    return out
+
+
+def bonds():
+    o = old("b.json", {}) or {}
+    yr = s.now().year
+    for key, kind, cols in (("y", "daily_treasury_yield_curve", COLS), ("r", "daily_treasury_real_yield_curve", ["TC_10YEAR"])):
+        have = {r[0]: r[1:] for r in o.get(key, [])}
+        got = set(d[:4] for d in have)
+        bad = ""
+        for y in range(yr - 9, yr + 1):
+            if str(y) in got and y < yr - (s.now().month == 1):
+                continue
+            try:
+                have.update(treasury(kind, cols, y))
+            except Exception as e:
+                bad += " %d:%s" % (y, e)
+            time.sleep(1)
+        o[key] = [[d] + have[d] for d in sorted(have) if any(v is not None for v in have[d])]
+        note("財政部殖利率" if key == "y" else "財政部實質利率", len(o[key]) > 1000, "%d 天，最新 %s%s" % (len(o[key]), o[key][-1][0] if o[key] else "無", bad))
+    try:
+        f = lambda r: {"type": r.get("securityType"), "term": r.get("securityTerm"), "d": (r.get("auctionDate") or "")[:10], "amt": s.num(r.get("offeringAmount")), "re": r.get("reopening") == "Yes",
+                       "btc": s.num(r.get("bidToCoverRatio")), "hy": s.num(r.get("highYield")) or s.num(r.get("highInvestmentRate")), "ind": s.num(r.get("indirectBidderAccepted")), "acc": s.num(r.get("competitiveAccepted"))}
+        base = "https://www.treasurydirect.gov/TA_WS/securities/"
+        up = [f(r) for r in json.loads(s.get(base + "upcoming?format=json", 30))]
+        done = [f(r) for r in json.loads(s.get(base + "auctioned?format=json&days=45", 30))]
+        o["up"] = sorted(up, key=lambda r: r["d"])
+        o["done"] = sorted([r for r in done if r["type"] in ("Note", "Bond", "TIPS") and r["btc"]], key=lambda r: r["d"], reverse=True)[:14]
+        note("美債標售", True, "即將 %d 場，近期結果 %d 場" % (len(o["up"]), len(o["done"])))
+    except Exception as e:
+        note("美債標售", False, e)
+    put("b.json", o)
+
+
 def news():
-    n, qs = 0, [("market", "台股 大盤")] + [(x["id"], x["name"] + (" 股票" if x["mkt"] != "US" else " 美股")) for x in POOL if x["mkt"] != "IDX"]
+    n, qs = 0, [("market", "台股 大盤"), ("bond", "美債 殖利率")] + [(x["id"], x["name"] + (" 股票" if x["mkt"] != "US" else " 美股")) for x in POOL if x["mkt"] != "IDX"]
     for i, q in qs:
         try:
             r = s.news(q)[:10]
@@ -178,6 +224,7 @@ if MODE == "full":
     by = market()
     histories()
     quotes()
+    bonds()
     intraday()
     funds(by)
     news()

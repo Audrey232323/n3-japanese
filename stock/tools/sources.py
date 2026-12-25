@@ -18,6 +18,9 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Sa
 INDEX = {"TWII": ("tse_t00.tw", "^TWII", "加權指數"), "TWOII": ("otc_o00.tw", "^TWOII", "櫃買指數"),
          "GSPC": (None, "^GSPC", "S&P 500"), "IXIC": (None, "^IXIC", "那斯達克"), "SOX": (None, "^SOX", "費城半導體"),
          "USDTWD": (None, "TWD=X", "美元台幣")}
+INDEX.update({k: (None, y, k) for k, y in {
+    "US3M": "^IRX", "US5Y": "^FVX", "US10Y": "^TNX", "US30Y": "^TYX", "MOVE": "^MOVE", "VIX": "^VIX", "DXY": "DX-Y.NYB",
+    "ESF": "ES=F", "NQF": "NQ=F", "XAU": "GC=F", "OIL": "CL=F"}.items()})
 ID_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}$")
 
 os.makedirs(DATA, exist_ok=True)
