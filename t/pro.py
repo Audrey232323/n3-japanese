@@ -12,6 +12,8 @@ FD = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/"
 TW, TP = "https://openapi.twse.com.tw/v1/", "https://www.tpex.org.tw/openapi/v1/"
 num = s.num
 ctx = {}          # update.py 會放入 put、old、note
+KEEP = re.compile(r"^(\d{4}|00\d{2,4}[A-Z]?)$")     # 股票與 ETF，排除權證
+closed = set()    # 這一輪拒絕連線的網站，不再重試
 
 
 def retry(fn, n=3, wait=4):
@@ -43,14 +45,17 @@ def fd(path, **q):
 CATS = [  # 代號, 比對字詞（標題）
     ("trump", r"川普|特朗普|白宮|Trump|White House"),
     ("tariff", r"關稅|tariff"),
-    ("ceiling", r"債務上限|舉債上限|政府關門|停擺|撥款法案|debt ceiling|debt limit|shutdown|default|違約"),
+    ("ceiling", r"債務上限|舉債上限|政府關門|停擺|撥款法案|debt.{0,40}(ceiling|limit)|shutdown|default on|sovereign default|債務違約|美國違約|技術性違約"),
     ("rating", r"評等|降評|調降.{0,6}展望|穆迪|惠譽|標普全球|Moody|Fitch|S&P Global|downgrade|credit rating"),
     ("debt", r"國債|債務|赤字|償債|利息支出|財政|預算|大而美|deficit|national debt|interest cost|interest payment|net interest|fiscal|budget|CBO|solvency|borrowing"),
     ("supply", r"標售|發債|得標|投標|再融資|供給|auction|refunding|issuance|supply|Treasury bill"),
-    ("foreign", r"減持|增持|拋售美債|外國.{0,6}持有|中國.{0,8}美債|日本.{0,8}美債|foreign holdings|foreign demand|China.{0,20}Treasur|Japan.{0,20}Treasur|TIC data"),
+    ("foreign", r"(減持|增持|拋售|拋|賣出|買進|持有|回流).{0,14}(美債|美國公債|美國國債|美公債)|(美債|美公債|美國公債|美國國債).{0,10}(減持|增持|拋售|持有|外國|海外)|(中國|中資|日本|外國|海外|各國央行).{0,14}(美債|美公債|美國公債|美國國債)|foreign (holdings|demand|buyers|holders|investors|central banks)|(China|Japan|foreigners?|overseas)\\b.{0,45}Treasur|TIC data"),
     ("fed", r"聯準會|Fed\b|FOMC|升息|降息|鮑爾|華許|沃什|縮表|Federal Reserve|rate cut|rate hike|Powell|Warsh|Hassett"),
 ]
 RELEVANT = r"美債|美國.{0,4}公債|美國.{0,6}國債|國債|公債|殖利率|債市|債券|債務|赤字|財政|聯準會|Fed\b|升息|降息|美元|關稅|政府關門|評等|Treasur|yield|bond|debt|deficit|fiscal|budget|Federal Reserve|tariff|shutdown|interest rate|borrow"
+US = r"美|川普|特朗普|聯準會|Fed\\b|白宮|華府|財政部|CBO|FOMC|\\bU\\.?S\\.?\\b|America|Trump|Treasur(y|ies)|Washington|Congress|Senate|White House|Federal|Moody|Fitch"
+NOT = r"Nigeria|\\bCBN\\b|₦|\\bN\\d|naira|Egypt|Kenya|Ghana|Pakistan|Albania|Zambia|Sri Lanka|Bangladesh|Philippine|\\bBSP\\b|\\bTVM\\b|Uganda|Tanzania|Namibia|T-Bill.{0,20}(RBI|Rs)|\\bRBI\\b|Treasury (SOL|BTC|ETH|SHIB|token|stock)|(SOL|BTC|ETH|Bitcoin|Ether|Solana|XRP|crypto|corporate|digital asset)\\b.{0,20}treasury|treasury (company|companies|firm|strategy|management)|Leasehold|share buyback|County|School District|城投|地方政府債|埃及|奈及利亞|巴基斯坦|陸債|中國國債"
+NOTSRC = r"Nigeria|Business ?A\\.?M|Businessamlive|Koha|Ahram|Punch|Vanguard News|Nairametrics|Ghana|Kenya|Zawya|MENAFN|Brand Icon|Stock Titan|TradingView"
 HOT = r"違約|降評|關門|創.{0,6}新高|新低|暴跌|暴漲|飆|拋售|崩|緊急|破5%|default|downgrade|shutdown|record|surge|plunge|selloff|sell-off|highest|crisis"
 Q_ZH = ["川普 美債", "川普 聯準會 利率", "川普 關稅 公債 殖利率", "美國 國債 利息 赤字", "美國 財政 償債 能力", "美國 債務上限", "美國 政府關門 撥款", "美國 主權 信用評等", "美債 標售 需求", "中國 日本 減持 美債", "聯準會 利率 決策", "美債 殖利率"]
 Q_EN = ["Trump Treasury yields", "Trump bond market", "Trump Federal Reserve", "tariff revenue deficit", "US national debt interest costs", "federal budget deficit CBO", "debt ceiling Treasury", "US credit rating downgrade", "Treasury auction demand", "foreign holdings Treasuries China Japan"]
@@ -69,7 +74,13 @@ def rss(u):
     return out
 
 
+STOP = set("the a an of to in on for and as at is are was be by with from its it that this than after over amid us u s says say will new could may more not but has have how why what".split())
+
+
 def grams(t):
+    """中文用相鄰兩字、英文用單字，判斷兩則標題是不是同一件事"""
+    if not re.search(r"[\u4e00-\u9fff]", t):
+        return set(re.findall(r"[a-z0-9.%]+", t.lower())) - STOP
     t = re.sub(r"[\W_]+", "", t.lower())
     return {t[i:i + 2] for i in range(len(t) - 1)}
 
@@ -89,7 +100,7 @@ def bondnews():
         for t, link, d, src in r:
             if l in ("zh", "en"):
                 t = re.sub(r"\s*[-|｜–]\s*%s\s*$" % re.escape(src), "", t) if src else t
-                if not re.search(RELEVANT, t, re.I):
+                if not re.search(RELEVANT, t, re.I) or not re.search(US, t) or re.search(NOT, t, re.I) or re.search(NOTSRC, src, re.I) or (l == "en" and re.search(r"[Tt]reasury bills?", t) and not re.search(r"U\.?S|America|Fed", t)):
                     continue
             elif l == "wh":
                 src = "白宮文件"
@@ -102,10 +113,11 @@ def bondnews():
             c = [k for k, p in CATS if re.search(p, t, re.I)]
             c = {"wh": ["trump"], "fed": ["fed"], "cbo": ["debt"]}.get(l, []) + [x for x in c if not (l == "wh" and x == "trump") and not (l == "fed" and x == "fed") and not (l == "cbo" and x == "debt")]
             rows.append({"t": t[:160], "u": link, "d": d.strftime("%Y-%m-%d %H:%M"), "s": src[:30], "c": c or ["yield"], "l": "en" if l != "zh" else "zh", "o": 1 if l in ("fed", "wh", "cbo") else 0, "h": 1 if re.search(HOT, t, re.I) else 0})
-        time.sleep(.4)
+        time.sleep(2.2)
     old = (ctx["old"]("bn.json", {}) or {}).get("n", [])
     lim = (s.now() - timedelta(days=45)).strftime("%Y-%m-%d")
     seen, keep = set(), []
+    old = [r for r in old if not re.search(NOT, r["t"], re.I) and not re.search(NOTSRC, r["s"], re.I)]
     for r in sorted(rows + old, key=lambda r: r["d"], reverse=True):       # 相同事件的多家報導併成一則
         if r["d"] < lim or r["u"] in seen:
             continue
@@ -119,7 +131,15 @@ def bondnews():
         keep.append({**r, "_g": g})
     for k in keep:
         k.pop("_g")
-    ctx["put"]("bn.json", {"at": int(time.time()), "n": keep[:700]})
+    n = defaultdict(int)          # 最新 320 則，再補足每一類至少 45 則
+    pick = []
+    for i, k in enumerate(keep):
+        if i < 320 or any(n[c] < 45 for c in k["c"] if c not in ("yield", "fed")):
+            pick.append(k)
+            for c in k["c"]:
+                n[c] += 1
+    keep = pick
+    ctx["put"]("bn.json", {"at": int(time.time()), "n": keep})
     cnt = {k: sum(k in r["c"] for r in keep) for k, _ in CATS}
     ctx["note"]("美債新聞", ok >= len(jobs) * .6 and len(keep) > 30, "%d 則，來源 %d/%d；川普 %d、償債 %d" % (len(keep), ok, len(jobs), cnt["trump"], cnt["debt"]))
 
@@ -260,7 +280,7 @@ def macro():
 
     def cal():
         out = []
-        for w in ("thisweek", "nextweek"):
+        for w in ("thisweek",):
             try:
                 for x in json.loads(s.get("https://nfs.faireconomy.media/ff_calendar_%s.json" % w, 30)):
                     if x["impact"] in ("High", "Medium", "Holiday") and x["country"] in ("USD", "EUR", "JPY", "CNY", "GBP"):
@@ -285,15 +305,23 @@ def clean(rows):
 
 
 def opt(u):
+    host = u.split("/")[2]
+    if host in closed:
+        return []
     try:
-        return clean(jget(u, 90))
+        r = clean(retry(lambda: json.loads(s.get(u, 90).decode("utf-8-sig")), 1 if host.endswith("tpex.org.tw") else 3))
+        time.sleep(.8)
+        return r
     except Exception as e:
         print("  [台股]", u.split("/v1/")[-1], e)
+        if getattr(e, "code", 0) in (403, 429):       # 對方不讓這台主機連線就停，下次更新再試
+            closed.add(host)
         return []
 
 
 def company():
     """全市場公司：產業、營收、獲利、財務結構、融資、大戶持股"""
+    old = ctx["old"]("co.json", {}) or {}
     C = {}
 
     def g(r, *k):
@@ -321,10 +349,10 @@ def company():
     for r in opt(TW + "opendata/t187ap17_L"):
         c = row(r)
         c["gm"] = num(g(r, "毛利率(%)(營業毛利)/(營業收入)"))
-    for u in (TW + "opendata/t187ap07_L_ci", TP + "mopsfin_t187ap07_O_ci"):
+    for u in [TW + "opendata/t187ap07_L_" + k for k in ("ci", "fh", "basi", "bd", "ins", "mim")] + [TP + "mopsfin_t187ap07_O_" + k for k in ("ci", "bd")]:
         for r in opt(u):
             c = row(r)
-            A, L, E, ca, cl = (num(g(r, k)) for k in ("資產總計", "負債總計", "權益總計", "流動資產", "流動負債"))
+            A, L, E, ca, cl = (num(g(r, *k)) for k in (("資產總計", "資產總額"), ("負債總計", "負債總額"), ("權益總計", "權益總額"), ("流動資產",), ("流動負債",)))
             if A and E:
                 c.update(dr=round((L or 0) / A * 100, 1), cr=round(ca / cl * 100, 0) if ca and cl else None, bv=num(g(r, "每股參考淨值")))
                 if c.get("ni") is not None and c.get("q"):
@@ -336,16 +364,14 @@ def company():
         i = r.get("SecuritiesCompanyCode")
         if i in C:
             C[i].update(mg=num(r["MarginPurchaseBalance"]), mgc=(num(r["MarginPurchaseBalance"]) or 0) - (num(r["MarginPurchaseBalancePreviousDay"]) or 0), sh=num(r["ShortSaleBalance"]))
-    old = ctx["old"]("co.json", {}) or {}
-    if len(C) < 1200 and len(old.get("c", {})) > len(C):
-        ctx["note"]("全市場財報", False, "只取得 %d 家，沿用上一份" % len(C))
-        return
-    for i, c in C.items():       # 缺的欄位（某個來源暫時沒回應）用上一份補
-        for k, v in (old.get("c", {}).get(i) or {}).items():
+    fresh = len(C)
+    for i, o in old.get("c", {}).items():       # 某個來源暫時沒回應時，沿用上一份的公司與欄位
+        c = C.setdefault(i, {})
+        for k, v in o.items():
             if c.get(k) is None:
                 c[k] = v
     ctx["put"]("co.json", {"at": int(time.time()), "c": {i: {k: v for k, v in c.items() if v is not None and k != "ni"} for i, c in C.items()}})
-    ctx["note"]("全市場財報", len(C) > 1500, "%d 家，營收 %s" % (len(C), max((c.get("rm") or "" for c in C.values()), default="")))
+    ctx["note"]("全市場財報", fresh > 900, "%d 家（這次更新 %d 家%s），營收 %s" % (len(C), fresh, "，櫃買中心未回應" if closed else "", max((c.get("rm") or "" for c in C.values()), default="")))
 
 
 def holders():
@@ -433,8 +459,8 @@ def twmarket():
         return [[d] + new[d] for d in sorted(new)][-250:]
 
     def idx():
-        r = [x for x in opt(TW + "exchangeReport/MI_INDEX") if x["指數"].endswith("類指數")]
-        return {"d": roc(r[0]["日期"]) if r else "", "r": [[x["指數"].replace("類指數", ""), num(x["收盤指數"]), (num(x["漲跌百分比"]) or 0) * (-1 if x["漲跌"] == "-" and (num(x["漲跌百分比"]) or 0) > 0 else 1)] for x in r]}
+        r = [x for x in opt(TW + "exchangeReport/MI_INDEX") if x["指數"].endswith("類指數") and x["指數"] not in ("水泥窯製類指數", "塑膠化工類指數", "機電類指數", "化學生技醫療類指數")]
+        return r and {"d": roc(r[0]["日期"]), "r": [[x["指數"].replace("類指數", ""), num(x["收盤指數"]), (num(x["漲跌百分比"]) or 0) * (-1 if x["漲跌"] == "-" and (num(x["漲跌百分比"]) or 0) > 0 else 1)] for x in r]}
 
     def warn():
         per = lambda x: [roc(y) for y in re.split(r"[~～]", x or "")][:2]
@@ -442,27 +468,33 @@ def twmarket():
         a += [["處置", r["SecuritiesCompanyCode"], r["CompanyName"], per(r["DispositionPeriod"]), r["DispositionReasons"][:60]] for r in opt(TP + "tpex_disposal_information") if len(r.get("SecuritiesCompanyCode", "")) == 4]
         a += [["注意", r["Code"], r["Name"], [], r["RecentlyMetAttentionSecuritiesCriteria"][:70]] for r in opt(TW + "announcement/notetrans") if r.get("Code")]
         a += [["注意", r["SecuritiesCompanyCode"], r["CompanyName"], [], r["TradingInformation"][:70]] for r in opt(TP + "tpex_trading_warning_information") if len(r.get("SecuritiesCompanyCode", "")) == 4]
-        return a
+        a = [x for x in a if KEEP.match(x[1])]
+        lost = {x[1]: x for x in o.get("warn", []) if closed and x[0] == "處置" and x[3] and x[3][-1] >= s.now().strftime("%Y-%m-%d")}
+        return a + [x for i, x in lost.items() if i not in {y[1] for y in a}]
 
     def exd():
         a = [[roc(r["Date"]), r["Code"], r["Name"], r["Exdividend"], num(r["CashDividend"]) or 0, num(r["StockDividendRatio"]) or 0] for r in opt(TW + "exchangeReport/TWT48U_ALL")]
         a += [[roc(r["ExRrightsExDividendDate"]), r["SecuritiesCompanyCode"], r["CompanyName"], r["ExRrightsExDividend"].replace("除", ""), num(r["CashDividend"]) or 0, num(r["StockDividendRatio"]) or 0] for r in opt(TP + "tpex_exright_prepost")]
-        return sorted(x for x in a if x[0])
+        have = {(x[0], x[1]) for x in a}
+        a += [x for x in o.get("exd", []) if (x[0], x[1]) not in have and x[0] >= (s.now() - timedelta(days=5)).strftime("%Y-%m-%d")]
+        return sorted(x for x in a if x[0] and KEEP.match(x[1]))
 
     def ann():
         a = []
         for u in (TW + "opendata/t187ap04_L", TP + "mopsfin_t187ap04_O"):
             for r in opt(u):
                 t = str(r.get("發言時間", "")).zfill(6)
-                a.append([roc(r["發言日期"]) + " %s:%s" % (t[:2], t[2:4]), r.get("公司代號") or r.get("SecuritiesCompanyCode"), r.get("公司名稱") or r.get("CompanyName"), re.sub(r"\s+", "", r.get("主旨", ""))[:140], re.sub(r"[ \t\r　]+", " ", r.get("說明", ""))[:700]])
+                a.append([roc(r["發言日期"]) + " %s:%s" % (t[:2], t[2:4]), r.get("公司代號") or r.get("SecuritiesCompanyCode"), r.get("公司名稱") or r.get("CompanyName"), re.sub(r"\s+", "", r.get("主旨", ""))[:140], re.sub(r"[ \t\r　]+", " ", r.get("說明", "")).strip()[:360]])
         lim = (s.now() - timedelta(days=9)).strftime("%Y-%m-%d")
-        m = {(x[0], x[1], x[3]): x for x in (o.get("ann", []) + a) if x[0] >= lim}
-        return sorted(m.values(), key=lambda x: x[0], reverse=True)[:900]
+        m = {(x[0], x[1], x[3]): x for x in ((ctx["old"]("ann.json", []) or []) + a) if x[0] >= lim}
+        v = sorted(m.values(), key=lambda x: x[0], reverse=True)[:900]
+        ctx["put"]("ann.json", v)
+        return len(v)
 
     for k, f in (("inst", inst), ("margin", margin), ("fut", fut), ("pcr", pcr), ("turn", turn), ("idx", idx), ("warn", warn), ("exd", exd), ("ann", ann)):
         part(k, f)
     ctx["put"]("tw.json", o)
-    ctx["note"]("台股籌碼與公告", len(bad) <= 2, "法人至 %s，公告 %d 則，除權息 %d 檔 %s" % (o.get("inst", [["?"]])[-1][0], len(o.get("ann", [])), len(o.get("exd", [])), ";".join(bad)[:80]))
+    ctx["note"]("台股籌碼與公告", len(bad) <= 2, "法人至 %s，公告 %d 則，除權息 %d 檔 %s" % (o.get("inst", [["?"]])[-1][0], o.get("ann") or 0, len(o.get("exd", [])), ";".join(bad)[:80]))
 
 
 # ================= 美股財報（Yahoo） =================
