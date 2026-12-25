@@ -46,16 +46,16 @@ CATS = [  # 代號, 比對字詞（標題）
     ("trump", r"川普|特朗普|白宮|Trump|White House"),
     ("tariff", r"關稅|tariff"),
     ("ceiling", r"債務上限|舉債上限|政府關門|停擺|撥款法案|debt.{0,40}(ceiling|limit)|shutdown|default on|sovereign default|債務違約|美國違約|技術性違約"),
-    ("rating", r"評等|降評|調降.{0,6}展望|穆迪|惠譽|標普全球|Moody|Fitch|S&P Global|downgrade|credit rating"),
+    ("rating", r"(美國|主權|美債|美公債|國債).{0,14}(評等|降評|調降|展望)|(評等|降評).{0,14}(美國|美債|主權)|(穆迪|惠譽|標普全球|標普信評).{0,30}(美國|美債|財政|主權)|(Moody|Fitch|S&P Global|downgrade|credit rating).{0,60}(U\.?S|America|Treasur|sovereign)|(U\.S\.|US|America|sovereign).{0,40}(credit rating|downgrade|Moody|Fitch|AAA|AA\+)"),
     ("debt", r"國債|債務|赤字|償債|利息支出|財政|預算|大而美|deficit|national debt|interest cost|interest payment|net interest|fiscal|budget|CBO|solvency|borrowing"),
     ("supply", r"標售|發債|得標|投標|再融資|供給|auction|refunding|issuance|supply|Treasury bill"),
-    ("foreign", r"(減持|增持|拋售|拋|賣出|買進|持有|回流).{0,14}(美債|美國公債|美國國債|美公債)|(美債|美公債|美國公債|美國國債).{0,10}(減持|增持|拋售|持有|外國|海外)|(中國|中資|日本|外國|海外|各國央行).{0,14}(美債|美公債|美國公債|美國國債)|foreign (holdings|demand|buyers|holders|investors|central banks)|(China|Japan|foreigners?|overseas)\\b.{0,45}Treasur|TIC data"),
-    ("fed", r"聯準會|Fed\b|FOMC|升息|降息|鮑爾|華許|沃什|縮表|Federal Reserve|rate cut|rate hike|Powell|Warsh|Hassett"),
+    ("foreign", r"(減持|增持|拋售|拋|賣出|買進|持有|回流).{0,14}(美債|美國公債|美國國債|美公債)|(美債|美公債|美國公債|美國國債).{0,10}(減持|增持|拋售|持有|外國|海外)|(中國|中資|日本|外國|海外|各國央行).{0,14}(美債|美公債|美國公債|美國國債)|foreign (holdings|demand|buyers|holders|investors|central banks)|(China|Japan|foreigners?|overseas)\b.{0,45}Treasur|TIC data"),
+    ("fed", r"聯準會|Fed(?![a-z])|FOMC|升息|降息|鮑爾|華許|沃什|縮表|Federal Reserve|rate cut|rate hike|Powell|Warsh|Hassett"),
 ]
-RELEVANT = r"美債|美國.{0,4}公債|美國.{0,6}國債|國債|公債|殖利率|債市|債券|債務|赤字|財政|聯準會|Fed\b|升息|降息|美元|關稅|政府關門|評等|Treasur|yield|bond|debt|deficit|fiscal|budget|Federal Reserve|tariff|shutdown|interest rate|borrow"
-US = r"美|川普|特朗普|聯準會|Fed\\b|白宮|華府|財政部|CBO|FOMC|\\bU\\.?S\\.?\\b|America|Trump|Treasur(y|ies)|Washington|Congress|Senate|White House|Federal|Moody|Fitch"
-NOT = r"Nigeria|\\bCBN\\b|₦|\\bN\\d|naira|Egypt|Kenya|Ghana|Pakistan|Albania|Zambia|Sri Lanka|Bangladesh|Philippine|\\bBSP\\b|\\bTVM\\b|Uganda|Tanzania|Namibia|T-Bill.{0,20}(RBI|Rs)|\\bRBI\\b|Treasury (SOL|BTC|ETH|SHIB|token|stock)|(SOL|BTC|ETH|Bitcoin|Ether|Solana|XRP|crypto|corporate|digital asset)\\b.{0,20}treasury|treasury (company|companies|firm|strategy|management)|Leasehold|share buyback|County|School District|城投|地方政府債|埃及|奈及利亞|巴基斯坦|陸債|中國國債"
-NOTSRC = r"Nigeria|Business ?A\\.?M|Businessamlive|Koha|Ahram|Punch|Vanguard News|Nairametrics|Ghana|Kenya|Zawya|MENAFN|Brand Icon|Stock Titan|TradingView"
+RELEVANT = r"美債|美國.{0,4}公債|美國.{0,6}國債|國債|公債|殖利率|債市|債券|債務|赤字|財政|聯準會|Fed(?![a-z])|升息|降息|美元|關稅|政府關門|評等|Treasur|yield|bond|debt|deficit|fiscal|budget|Federal Reserve|tariff|shutdown|interest rate|borrow"
+US = r"[Dd]ebt [Cc]eiling|[Dd]ebt [Ll]imit|[Gg]overnment [Ss]hutdown|T-NOTE|美升息|美長債|美十年|美10年|美日|美國|美債|美公債|美聯儲|美財|美股|美元(?!償|$)|美利率|川普|特朗普|聯準會|Fed(?![a-z])|白宮|華府|財政部|CBO|FOMC|\bU\.?S\.?\b|America|Trump|Treasur(y|ies)|Washington|Congress|Senate|White House|Federal|Moody|Fitch"
+NOT = r"Nigeria|\bCBN\b|₦|\bN\d|naira|Egypt|Kenya|Ghana|Pakistan|Albania|Zambia|Sri Lanka|Bangladesh|Philippine|\bBSP\b|\bTVM\b|Uganda|Tanzania|Namibia|T-Bill.{0,20}(RBI|Rs)|\bRBI\b|Treasury (SOL|BTC|ETH|SHIB|token|stock)|(SOL|BTC|ETH|Bitcoin|Ether|Solana|XRP|crypto|corporate|digital asset)\b.{0,20}treasury|treasury (company|companies|firm|strategy|management)|Leasehold|share buyback|County|School District|城投|地方政府債|非洲|印尼|墨西哥|印度|埃及|奈及利亞|巴基斯坦|陸債|中國國債"
+NOTSRC = r"Nigeria|Business ?A\.?M|Businessamlive|Koha|Ahram|Punch|Vanguard News|Nairametrics|Ghana|Kenya|Zawya|MENAFN|Brand Icon|Stock Titan|TradingView"
 HOT = r"違約|降評|關門|創.{0,6}新高|新低|暴跌|暴漲|飆|拋售|崩|緊急|破5%|default|downgrade|shutdown|record|surge|plunge|selloff|sell-off|highest|crisis"
 Q_ZH = ["川普 美債", "川普 聯準會 利率", "川普 關稅 公債 殖利率", "美國 國債 利息 赤字", "美國 財政 償債 能力", "美國 債務上限", "美國 政府關門 撥款", "美國 主權 信用評等", "美債 標售 需求", "中國 日本 減持 美債", "聯準會 利率 決策", "美債 殖利率"]
 Q_EN = ["Trump Treasury yields", "Trump bond market", "Trump Federal Reserve", "tariff revenue deficit", "US national debt interest costs", "federal budget deficit CBO", "debt ceiling Treasury", "US credit rating downgrade", "Treasury auction demand", "foreign holdings Treasuries China Japan"]
@@ -117,7 +117,10 @@ def bondnews():
     old = (ctx["old"]("bn.json", {}) or {}).get("n", [])
     lim = (s.now() - timedelta(days=45)).strftime("%Y-%m-%d")
     seen, keep = set(), []
-    old = [r for r in old if not re.search(NOT, r["t"], re.I) and not re.search(NOTSRC, r["s"], re.I)]
+    old = [r for r in old if r["o"] or (re.search(US, r["t"]) and not re.search(NOT, r["t"], re.I) and not re.search(NOTSRC, r["s"], re.I))]
+    for r in old:                 # 規則更新後，舊新聞也用同一套分類
+        r["c"] = ({"白宮文件": ["trump"], "聯準會": ["fed"], "國會預算處": ["debt"]}.get(r["s"], []) if r["o"] else []) + [k for k, p in CATS if re.search(p, r["t"], re.I)]
+        r["c"] = list(dict.fromkeys(r["c"])) or ["yield"]
     for r in sorted(rows + old, key=lambda r: r["d"], reverse=True):       # 相同事件的多家報導併成一則
         if r["d"] < lim or r["u"] in seen:
             continue
@@ -231,11 +234,27 @@ def fiscal():
         rows = [[x[0].strip()] + [num(v) for v in x[1:len(cols) + 1]] for x in L[h + 1:] if len(x) > 3 and num(x[1]) is not None]
         return {"m": cols, "r": [r for r in rows if r[0] not in ("",)][:45]}
 
+    def limit():
+        """法定舉債上限與已使用的額度（財政部每日報表，單位百萬美元）"""
+        r = fd("v1/accounting/dts/debt_subject_to_limit", filter="record_date:gte:%s" % (s.now() - timedelta(days=400)).strftime("%Y-%m-%d"), sort="record_date")
+        m = {}
+        for x in r:
+            v = num(x.get("close_today_bal"))
+            k = x["debt_catg"].strip().lower() + "|" + str(x.get("debt_catg_desc") or "").strip().lower()
+            if v and "statutory debt limit" in k:
+                m.setdefault(x["record_date"], [None, None])[0] = round(v / 1e3, 1)
+            elif v and "total public debt subject to limit" in k:
+                m.setdefault(x["record_date"], [None, None])[1] = round(v / 1e3, 1)
+        out = [[d] + m[d] for d in sorted(m) if m[d][1]]
+        if not out:
+            raise RuntimeError("找不到上限欄位 " + str(sorted({x["debt_catg"] for x in r}))[:200])
+        return out
+
     def gdp():
         r = jget("https://api.worldbank.org/v2/country/USA/indicator/NY.GDP.MKTP.CD?format=json&per_page=20")[1]
         return [[x["date"], round(x["value"] / 1e9, 1)] for x in r if x["value"]][:15]
 
-    for k, f in (("debt", debt), ("avg", avg), ("gross", gross), ("bud", budget), ("net", net), ("tga", tga), ("mix", mix), ("wall", wall), ("tic", tic), ("gdp", gdp)):
+    for k, f in (("debt", debt), ("avg", avg), ("gross", gross), ("bud", budget), ("net", net), ("tga", tga), ("mix", mix), ("wall", wall), ("tic", tic), ("limit", limit), ("gdp", gdp)):
         part(k, f)
     ctx["put"]("fiscal.json", o)
     ctx["note"]("美國財政部償債資料", len(bad) <= 1, "國債至 %s，利息至 %s %s" % (o.get("debt", [["?"]])[-1][0], o.get("net", [["?"]])[-1][0], ";".join(bad)[:90]))
@@ -322,6 +341,7 @@ def opt(u):
 def company():
     """全市場公司：產業、營收、獲利、財務結構、融資、大戶持股"""
     old = ctx["old"]("co.json", {}) or {}
+    old = {"c": {i: dict(zip(["ind"] + old["k"], [old["ind"][v[0]] if v[0] is not None else None] + v[1:])) for i, v in old["c"].items()}} if "k" in old else {}
     C = {}
 
     def g(r, *k):
@@ -370,7 +390,10 @@ def company():
         for k, v in o.items():
             if c.get(k) is None:
                 c[k] = v
-    ctx["put"]("co.json", {"at": int(time.time()), "c": {i: {k: v for k, v in c.items() if v is not None and k != "ni"} for i, c in C.items()}})
+    K = ["rm", "rev", "yoy", "mom", "cy", "q", "eps", "gm", "om", "nm", "roe", "dr", "cr", "bv", "mg", "mgc", "sh"]
+    ind = sorted({c["ind"] for c in C.values() if c.get("ind")})
+    fx = lambda v: round(v, 2) if isinstance(v, float) else v
+    ctx["put"]("co.json", {"at": int(time.time()), "k": K, "ind": ind, "c": {i: [ind.index(c["ind"]) if c.get("ind") else None] + [fx(c.get(k)) for k in K] for i, c in sorted(C.items())}})
     ctx["note"]("全市場財報", fresh > 900, "%d 家（這次更新 %d 家%s），營收 %s" % (len(C), fresh, "，櫃買中心未回應" if closed else "", max((c.get("rm") or "" for c in C.values()), default="")))
 
 
