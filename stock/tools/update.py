@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 os.environ.setdefault("KPT_DATA", tempfile.mkdtemp())
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources as s
+import pro
 
 OUT, MODE = sys.argv[1], sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,7 +30,7 @@ def old(name, default=None):
         return default
 
 
-POOL = json.loads(subprocess.check_output(["node", "-e", "const C=require(process.argv[1]);console.log(JSON.stringify([...C.INDEX,...C.RATES,...C.POOL].map(x=>({id:x.id,name:x.name,mkt:x.mkt}))))", os.path.join(HERE, "..", "core.js")]))
+POOL = json.loads(subprocess.check_output(["node", "-e", "const C=require(process.argv[1]);console.log(JSON.stringify([...C.INDEX,...C.RATES,...C.POOL].map(x=>({id:x.id,name:x.name,mkt:x.mkt,sector:x.sector||""}))))", os.path.join(HERE, "..", "core.js")]))
 IDS = [x["id"] for x in POOL]
 MKT = {x["id"]: x["mkt"] for x in POOL}
 s.mkt_of = lambda i: MKT.get(i) or ("US" if not i[0].isdigit() else "TW")
@@ -220,20 +221,42 @@ def news():
                 n += 1
         except Exception:
             pass
-        time.sleep(.4)
+        time.sleep(1.3)
     note("新聞", n > len(qs) * .5, "%d/%d 檔" % (n, len(qs)))
 
 
+def recent(name, hours):
+    """這份資料是不是最近才更新過；避免短時間內重複打擾資料來源"""
+    return "--force" not in sys.argv and time.time() - (status.get("ran") or {}).get(name, 0) < hours * 3600
+
+
+def ran(name):
+    status.setdefault("ran", {})[name] = int(time.time())
+
+
+pro.ctx.update(put=put, old=old, note=note)
 quotes()
 s.STATE = lambda: {"push": {"finmind": os.environ.get("FINMIND_TOKEN", "")}}
-if MODE == "full":
+if MODE == "full" and recent("full", 1.2):
+    print("一小時內才完整更新過，這次只更新報價")
+    intraday()
+elif MODE == "full":
     by = market()
     histories()
     quotes()
     bonds()
     intraday()
+    pro.run([] if recent("us", 20) else [x["id"] for x in POOL if x["mkt"] == "US" and "ETF" not in x["sector"]])
+    if (status.get("美股財報") or {}).get("ok"):
+        ran("us") if not recent("us", 20) else None
     funds(by)
-    news()
+    if not recent("news", 4):
+        news()
+        ran("news")
+    ran("full")
+elif MODE == "bond":            # 只更新美債新聞與殖利率
+    bonds()
+    pro.bondnews()
 elif MODE == "quotes" and "--day" in sys.argv:
     intraday()
 status["updated"] = s.now().strftime("%Y-%m-%d %H:%M")
