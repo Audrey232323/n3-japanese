@@ -58,5 +58,6 @@ jobs:
           case "$CRON" in
             '7,37 14-20 * * 1-5') python3 src/stock/tools/update.py data quotes --day && pub ;;
             '33,47 12 * * 1-5') python3 src/stock/tools/update.py data bond && python3 src/stock/tools/update.py data quotes --day && pub ;;
+            '') python3 src/stock/tools/update.py data full --force && pub ;;       # 程式有更新或手動執行：全部重抓
             *) python3 src/stock/tools/update.py data full && pub ;;
           esac

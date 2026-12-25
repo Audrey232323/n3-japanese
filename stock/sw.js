@@ -1,5 +1,5 @@
 /* 看盤台：程式與資料都先抓最新，斷線時才用上次的內容 */
-const C='kpt-v2', SHELL=['./','./style.css','./core.js','./charts.js','./site.js','./app.js','./manifest.json','./icon-192.png'];
+const C='kpt-v3', SHELL=['./','./style.css','./core.js','./charts.js','./site.js','./calc.js','./pro.js','./pro2.js','./app.js','./manifest.json','./icon-192.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('kpt-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{ const u=new URL(e.request.url), own=u.origin===location.origin&&u.pathname.startsWith(new URL('./',self.registration.scope).pathname), data=u.hostname==='raw.githubusercontent.com'; if(e.request.method!=='GET'||!(own||data)) return;

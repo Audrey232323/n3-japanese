@@ -29,5 +29,5 @@ const Site = (() => {
     if(k==='news') return file(`n/${id||'market'}.json`,18e5); throw Error('不支援'); };
   /* 這個網址和「日文N3」共用網域；它的離線快取可能誤存到本頁，開啟時自動復原 */
   const heal=async()=>{ try{ for(const k of await caches.keys()) if(/^n3-[0-9a-f]+$/.test(k)){ const c=await caches.open(k), u=new URL('../index.html',location.href).href, hit=await c.match(u); if(hit&&/<title>看盤台/.test(await hit.text())){ const r=await fetch(u+'?heal='+Date.now(),{cache:'reload'}); if(r.ok&&!/<title>看盤台/.test(await r.clone().text())) await c.put(u,r); else await c.delete(u); } } }catch{} };
-  return {api,quotes,open,now,file,status:()=>file('status.json',6e4),summary:()=>file('s.json',3e5),at:()=>Q?.at,heal};
+  return {finmind:fm,api,quotes,open,now,file,status:()=>file('status.json',6e4),summary:()=>file('s.json',3e5),at:()=>Q?.at,heal};
 })();

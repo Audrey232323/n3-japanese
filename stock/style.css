@@ -63,3 +63,15 @@ details.gl summary{cursor:pointer;min-height:44px;display:flex;align-items:cente
 input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);max-width:520px}.stp{margin:0;padding-left:22px;display:grid;gap:14px}.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 18px;border-radius:10px;background:var(--accent);color:var(--card);font-weight:700}.btn.off{opacity:.45}
 .pv{background:var(--bg);border-radius:14px;padding:14px 16px;display:grid;gap:3px;max-width:420px}
 @media(max-width:600px){.bigy{font-size:38px}.blk em{margin-left:0}}
+
+#nav{overflow-y:auto;scrollbar-width:none}#nav .gp{font-size:13px;color:var(--mut);padding:14px 12px 4px}#nav .brand+a.n{margin-top:0}@media(min-width:861px){#nav a.n{min-height:40px;flex:none}}
+.fr{display:grid;grid-template-columns:104px 1fr 60px;gap:10px;align-items:center;min-height:36px;font-size:15px}.fr b{text-align:right}.fr>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill.hot{background:var(--accent);color:var(--card)}.li .pill{font-size:13px;padding:1px 7px;white-space:nowrap}
+.wr{display:grid;grid-template-columns:minmax(0,1fr) 84px 16px auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.wr a{color:var(--ink)}.wr a small{display:block;color:var(--mut);font-size:13px}#at{margin-top:10px;font-size:14px}
+.mg{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.mg .card{color:var(--ink);padding:14px}.mg canvas{pointer-events:none}.mg small{font-size:14px}
+.ckg{display:grid;gap:16px 28px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.ckg h3{margin-bottom:8px}.ckg .why{font-size:15px}.why small{display:block;color:var(--mut);font-size:13px}.why .ok::before{content:"✓";color:var(--accent)}.why .no::before{content:"✕";color:var(--mut)}
+details.an summary{cursor:pointer;list-style:none}details.an summary::-webkit-details-marker{display:none}details.an p{font-size:14px;color:var(--mut);padding:8px 0;overflow-wrap:anywhere}
+.chip button{min-height:32px}
+td.wrap a{font-size:14px;line-height:1.45;padding:2px 0}
+@media print{#nav,#top,footer,.act,.hd>a,.hd>button{display:none!important}#shell{margin:0;padding:0}body{background:#fff}.card{break-inside:avoid;border:1px solid #ddd}}
+.fr.sg{grid-template-columns:minmax(0,1.2fr) 1fr 44px}.fr.sg>span:first-child{white-space:normal;line-height:1.3;padding:4px 0}
