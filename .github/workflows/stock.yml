@@ -1,0 +1,53 @@
+name: 看盤台資料更新
+on:
+  schedule:
+    - cron: '55 0 * * 1-5'       # 台股 08:55 起
+    - cron: '10,25,40,55 1-5 * * 1-5'
+    - cron: '35 6 * * 1-5'       # 14:35 收盤整理
+    - cron: '20 9 * * 1-5'       # 17:20 法人、融資券
+    - cron: '7,37 14-20 * * 1-5' # 美股盤中
+    - cron: '25 21 * * 1-5'      # 美股收盤（台北清晨）
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['stock/tools/**', '.github/workflows/stock.yml']
+permissions:
+  contents: write
+concurrency:
+  group: stock-data
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: src}
+      - name: 取回上一份資料
+        run: |
+          git clone -q --depth 1 --branch stock-data "https://github.com/${{ github.repository }}" data || mkdir -p data
+          rm -rf data/.git
+      - name: 抓取並發布
+        env:
+          TOKEN: ${{ github.token }}
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+          CRON: ${{ github.event.schedule }}
+        run: |
+          pub() {
+            cd data && rm -rf .git && git init -q -b stock-data
+            git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A && git commit -qm "stock data $(date -u +%FT%TZ)"
+            git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" stock-data
+            rm -rf .git; cd ..
+          }
+          case "$CRON" in
+            '55 0 * * 1-5'|'10,25,40,55 1-5 * * 1-5')
+              # 盤中每次約跑 13 分鐘，每 90 秒更新一次報價；收盤後就停
+              end=$(( $(date +%s) + 780 )); n=0
+              while [ "$(date +%s)" -lt "$end" ] && [ "$(date -u +%H%M)" -lt 0540 ]; do
+                python3 src/stock/tools/update.py data quotes $([ $((n % 4)) = 1 ] && echo --day) && pub
+                n=$((n+1)); sleep 90
+              done ;;
+            '7,37 14-20 * * 1-5') python3 src/stock/tools/update.py data quotes --day && pub ;;
+            *) python3 src/stock/tools/update.py data full && pub ;;
+          esac
