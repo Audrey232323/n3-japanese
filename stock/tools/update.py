@@ -30,7 +30,7 @@ def old(name, default=None):
         return default
 
 
-POOL = json.loads(subprocess.check_output(["node", "-e", "const C=require(process.argv[1]);console.log(JSON.stringify([...C.INDEX,...C.RATES,...C.POOL].map(x=>({id:x.id,name:x.name,mkt:x.mkt,sector:x.sector||""}))))", os.path.join(HERE, "..", "core.js")]))
+POOL = json.loads(subprocess.check_output(["node", "-e", "const C=require(process.argv[1]);console.log(JSON.stringify([...C.INDEX,...C.RATES,...C.POOL].map(x=>({id:x.id,name:x.name,mkt:x.mkt,sector:x.sector||''}))))", os.path.join(HERE, "..", "core.js")]))
 IDS = [x["id"] for x in POOL]
 MKT = {x["id"]: x["mkt"] for x in POOL}
 s.mkt_of = lambda i: MKT.get(i) or ("US" if not i[0].isdigit() else "TW")
@@ -64,6 +64,8 @@ def quotes():
                 time.sleep(1 + n)
         return i, err
     rest = [i for i in IDS if i not in got]
+    if 8 <= s.now().hour < 16 and time.time() - (status.get("ran") or {}).get("full", 0) < 12 * 3600:
+        rest = [i for i in rest if MKT[i] != "US" or i not in prev]      # 台股盤中美股沒開盤，不必重抓
     bad = None
     with ThreadPoolExecutor(4) as ex:
         n = 0
@@ -252,8 +254,10 @@ elif MODE == "full":
     funds(by)
     if not recent("news", 4):
         news()
-        ran("news")
-    ran("full")
+        if (status.get("新聞") or {}).get("ok"):
+            ran("news")
+    if (status.get("歷史價格") or {}).get("ok"):
+        ran("full")
 elif MODE == "bond":            # 只更新美債新聞與殖利率
     bonds()
     pro.bondnews()

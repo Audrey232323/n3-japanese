@@ -391,6 +391,8 @@ def company():
             if c.get(k) is None:
                 c[k] = v
     K = ["rm", "rev", "yoy", "mom", "cy", "q", "eps", "gm", "om", "nm", "roe", "dr", "cr", "bv", "mg", "mgc", "sh"]
+    if not C:
+        raise RuntimeError("沒有取得任何公司資料")
     ind = sorted({c["ind"] for c in C.values() if c.get("ind")})
     fx = lambda v: round(v, 2) if isinstance(v, float) else v
     ctx["put"]("co.json", {"at": int(time.time()), "k": K, "ind": ind, "c": {i: [ind.index(c["ind"]) if c.get("ind") else None] + [fx(c.get(k)) for k in K] for i, c in sorted(C.items())}})
@@ -446,7 +448,7 @@ def twmarket():
 
     def inst():
         m = {}
-        for r in s.finmind("TaiwanStockTotalInstitutionalInvestors", "", 400):
+        for r in s.finmind("TaiwanStockTotalInstitutionalInvestors", "", 760):
             k = "f" if r["name"].startswith("Foreign") else "t" if r["name"] == "Investment_Trust" else "s" if r["name"].startswith("Dealer") else None
             if k:
                 m.setdefault(r["date"], {"f": 0, "t": 0, "s": 0})[k] += (r["buy"] - r["sell"]) / 1e8
@@ -454,7 +456,7 @@ def twmarket():
 
     def margin():
         m = {}
-        for r in s.finmind("TaiwanStockTotalMarginPurchaseShortSale", "", 400):
+        for r in s.finmind("TaiwanStockTotalMarginPurchaseShortSale", "", 760):
             if r["name"] == "MarginPurchaseMoney":
                 m.setdefault(r["date"], [None, None])[0] = round(r["TodayBalance"] / 1e8, 1)
             elif r["name"] == "ShortSale":
@@ -463,7 +465,7 @@ def twmarket():
 
     def fut():
         m = {}
-        for r in s.finmind("TaiwanFuturesInstitutionalInvestors", "TX", 400):
+        for r in s.finmind("TaiwanFuturesInstitutionalInvestors", "TX", 760):
             k = {"外資": 0, "投信": 1, "自營商": 2}.get(r["institutional_investors"])
             if k is not None:
                 m.setdefault(r["date"], [0, 0, 0])[k] = r["long_open_interest_balance_volume"] - r["short_open_interest_balance_volume"]
@@ -502,6 +504,12 @@ def twmarket():
         a += [x for x in o.get("exd", []) if (x[0], x[1]) not in have and x[0] >= (s.now() - timedelta(days=5)).strftime("%Y-%m-%d")]
         return sorted(x for x in a if x[0] and KEEP.match(x[1]))
 
+    def hol():
+        """證交所公布的休市日；清單裡也有「開始交易日」「最後交易日」這類提醒"""
+        new = [[roc(r["Date"]), r["Name"].strip(), ""] for r in opt(TW + "holidaySchedule/holidaySchedule") if r.get("Date")]
+        have = {x[0] for x in new}
+        return sorted(x for x in new + [x for x in o.get("hol", []) if x[0] not in have] if x[0] >= (s.now() - timedelta(days=5)).strftime("%Y-%m-%d"))
+
     def ann():
         a = []
         for u in (TW + "opendata/t187ap04_L", TP + "mopsfin_t187ap04_O"):
@@ -514,7 +522,7 @@ def twmarket():
         ctx["put"]("ann.json", v)
         return len(v)
 
-    for k, f in (("inst", inst), ("margin", margin), ("fut", fut), ("pcr", pcr), ("turn", turn), ("idx", idx), ("warn", warn), ("exd", exd), ("ann", ann)):
+    for k, f in (("inst", inst), ("margin", margin), ("fut", fut), ("pcr", pcr), ("turn", turn), ("idx", idx), ("warn", warn), ("exd", exd), ("hol", hol), ("ann", ann)):
         part(k, f)
     ctx["put"]("tw.json", o)
     ctx["note"]("台股籌碼與公告", len(bad) <= 2, "法人至 %s，公告 %d 則，除權息 %d 檔 %s" % (o.get("inst", [["?"]])[-1][0], o.get("ann") or 0, len(o.get("exd", [])), ";".join(bad)[:80]))
