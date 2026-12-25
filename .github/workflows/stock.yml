@@ -1,14 +1,14 @@
 name: 看盤台資料更新
 on:
   schedule:
-    # GitHub 的排程常會延遲或漏跑，所以每個時段都放多個啟動點；任何一個成功就會跑完整段盤中
-    - cron: '41,53 0 * * 1-5'       # 台股開盤前 08:41、08:53
-    - cron: '7,22,37,52 1-4 * * 1-5' # 盤中補啟動
-    - cron: '36,51 6 * * 1-5'       # 14:36 收盤整理
-    - cron: '23 9 * * 1-5'          # 17:23 法人、融資券
-    - cron: '33,47 12 * * 1-5'      # 20:33 晚間通知前
-    - cron: '7,37 14-20 * * 1-5'    # 美股盤中
-    - cron: '19,49 21 * * 1-5'      # 美股收盤（台北清晨）
+    # GitHub 的排程常會延遲或漏跑，所以每個時段都放多個啟動點；要做什麼由實際執行的時間決定，遲到也不會做錯
+    - cron: '38,49 0 * * 1-5'        # 台股開盤前 08:38、08:49
+    - cron: '4,19,34,49 1-4 * * 1-5' # 盤中補啟動
+    - cron: '32,47 6 * * 1-5'        # 14:32 收盤整理
+    - cron: '26,56 9 * * 1-5'        # 17:26 法人、融資券
+    - cron: '31,44 12 * * 1-5'       # 20:31 晚間通知前
+    - cron: '11,41 14-20 * * 1-5'    # 美股盤中
+    - cron: '16,46 21 * * 1-5'       # 美股收盤（台北清晨）
   workflow_dispatch:
   push:
     branches: [main]
@@ -33,7 +33,7 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
-          CRON: ${{ github.event.schedule }}
+          EVENT: ${{ github.event_name }}
         run: |
           pub() {
             cd data && rm -rf .git && git init -q -b stock-data
@@ -42,22 +42,22 @@ jobs:
             git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" stock-data
             rm -rf .git; cd ..
           }
-          hm=$(date -u +%H%M); hm=$((10#$hm)); wd=$(date -u +%u)
-          if [ "$CRON" = '41,53 0 * * 1-5' ] || [ "$CRON" = '7,22,37,52 1-4 * * 1-5' ]; then
-            # 台股盤中：每 90 秒更新，一路跑到 13:40；休市日看到報價日期不是今天就提早結束
-            [ "$hm" -ge 540 ] && exit 0
+          up() { python3 src/stock/tools/update.py data "$@"; }
+          now() { echo $((10#$(date -u +%H%M))); }
+          hm=$(now); wd=$(date -u +%u)
+          if [ "$EVENT" = push ]; then up full --force && pub; exit; fi          # 程式有更新：全部重抓
+          if [ "$wd" -le 5 ] && [ "$hm" -ge 25 ] && [ "$hm" -lt 540 ]; then
+            # 台股盤中（台北 08:25 到 13:40）：每 90 秒更新，一路跑到收盤；休市日看到報價日期不是今天就提早結束
             n=0
-            while [ "$((10#$(date -u +%H%M)))" -lt 540 ]; do
+            while [ "$(now)" -lt 540 ]; do
               f=""; [ $((n % 6)) = 1 ] && f="--day"
-              python3 src/stock/tools/update.py data quotes $f && pub || true
-              if [ "$((10#$(date -u +%H%M)))" -gt 115 ] && ! grep -q "\"TWII\":{[^}]*\"d\":\"$(TZ=Asia/Taipei date +%F)\"" data/q.json; then echo "今日休市"; break; fi
+              up quotes $f && pub || true
+              if [ "$(now)" -gt 115 ] && ! grep -q "\"TWII\":{[^}]*\"d\":\"$(TZ=Asia/Taipei date +%F)\"" data/q.json; then echo "今日休市"; break; fi
               n=$((n+1)); sleep 90
             done
             exit 0
           fi
-          case "$CRON" in
-            '7,37 14-20 * * 1-5') python3 src/stock/tools/update.py data quotes --day && pub ;;
-            '33,47 12 * * 1-5') python3 src/stock/tools/update.py data bond && python3 src/stock/tools/update.py data quotes --day && pub ;;
-            '') python3 src/stock/tools/update.py data full --force && pub ;;       # 程式有更新或手動執行：全部重抓
-            *) python3 src/stock/tools/update.py data full && pub ;;
-          esac
+          if [ "$EVENT" = workflow_dispatch ]; then up full --force && pub; exit; fi   # 手動執行：全部重抓
+          if [ "$hm" -ge 1000 ] && [ "$hm" -lt 1400 ]; then up bond && up quotes --day && pub          # 台北 18:00 到 22:00
+          elif [ "$hm" -ge 1400 ] && [ "$hm" -lt 2100 ]; then up quotes --day && pub                   # 美股盤中
+          else up full && pub; fi
