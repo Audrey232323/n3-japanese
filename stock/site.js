@@ -11,7 +11,7 @@ const Site = (() => {
     qp=(async()=>{ let r=null; if((open()||force)&&Date.now()>noApi) try{ r=await get(API+'q.json?ref='+BR,{headers:{Accept:'application/vnd.github.raw+json'}}); if(!r.q) r=null; }catch{ noApi=Date.now()+6e5; } if(!r) r=await get(RAW+'q.json?t='+Math.floor(Date.now()/6e4)).catch(e=>{ if(Q) return Q; throw e; }); if(!Q||r.at>=Q.at) Q=r; qt=Date.now(); return Q; })().finally(()=>qp=null); return qp; };
   const market=()=>file('m.json',36e5).then(a=>a.map(([id,name,mkt,p,ch,v,pe,pb,yld])=>({id,name,mkt,p,ch,v,pe,pb,yld})));
   const fm=async(ds,id,days)=>{ const d=new Date(Date.now()-days*864e5); const j=await get(`https://api.finmindtrade.com/api/v4/data?dataset=${ds}&data_id=${encodeURIComponent(id)}&start_date=${Core.iso(d)}`); return j.data||[]; };
-  const known=()=>new Set([...Core.POOL,...Core.INDEX].map(s=>s.id)), hs={};
+  const known=()=>new Set([...Core.POOL,...Core.INDEX,...Core.RATES].map(s=>s.id)), hs={};
   const history=async id=>{ if(known().has(id)){ const h=await file(`h/${id}.json`,18e5); return {bars:Core.unpack(h.b,/^\d/.test(id)),divs:h.v}; }
     if(!/^\d/.test(id)) throw Error('雲端版目前只收錄清單內的美股');
     return hs[id]??=(async()=>{ const [p,d]=await Promise.all([fm('TaiwanStockPrice',id,3650),fm('TaiwanStockDividendResult',id,3650).catch(()=>[])]); const r=p.filter(x=>x.close>0&&x.open>0).map(x=>[x.date,x.open,x.max,x.min,x.close,Math.round(x.Trading_Volume/1000),x.close]); if(r.length<30) throw Error('這檔股票的歷史資料不足');
