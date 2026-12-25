@@ -1,5 +1,5 @@
 name: probe
-on: {push: {branches: [stock-probe], paths: ['probe.py']}}
+on: {push: {branches: [stock-probe], paths: ['t/**']}}
 permissions: {contents: write}
 jobs:
   p:
@@ -8,6 +8,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          python3 probe.py
+          python3 t/run.py 2>&1 | tee d.log
           git config user.name bot && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add out.json && git commit -qm out && git push -q
+          git add -A && git commit -qm out && git push -q
