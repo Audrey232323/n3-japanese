@@ -2,7 +2,9 @@ name: 看盤台資料更新
 on:
   schedule:
     # GitHub 的排程常會延遲或漏跑，所以每個時段都放多個啟動點；要做什麼由實際執行的時間決定，遲到也不會做錯
-    - cron: '38,49 0 * * 1-5'        # 台股開盤前 08:38、08:49
+    # 12/26 實測會晚 2 到 3 個多小時，所以盤前從 06:13 就開始排
+    - cron: '13,28,43,58 22-23 * * 0-4' # 盤前 06:13 到 07:58
+    - cron: '13,38,49 0 * * 1-5'     # 台股開盤前 08:13、08:38、08:49
     - cron: '4,19,34,49 1-4 * * 1-5' # 盤中補啟動
     - cron: '32,47 6 * * 1-5'        # 14:32 收盤整理
     - cron: '26,56 9 * * 1-5'        # 17:26 法人、融資券
@@ -21,7 +23,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 358
     steps:
       - uses: actions/checkout@v4
         with: {path: src}
@@ -46,7 +48,12 @@ jobs:
           now() { echo $((10#$(date -u +%H%M))); }
           hm=$(now); wd=$(date -u +%u)
           if [ "$EVENT" = push ]; then up full --force && pub; exit; fi          # 程式有更新：全部重抓
-          if [ "$wd" -le 5 ] && [ "$hm" -ge 25 ] && [ "$hm" -lt 540 ]; then
+          if { [ "$hm" -ge 2350 ] && [ "$wd" != 5 ] && [ "$wd" != 6 ]; } || { [ "$hm" -lt 540 ] && [ "$wd" -le 5 ]; }; then
+            # 台北 07:50 到 08:25 啟動：先完整更新，等到 08:25 再接著跑盤中
+            if [ "$hm" -ge 2350 ] || [ "$hm" -lt 25 ]; then
+              up full && pub || true
+              while [ "$(now)" -ge 2350 ] || [ "$(now)" -lt 25 ]; do sleep 60; done
+            fi
             # 台股盤中（台北 08:25 到 13:40）：每 90 秒更新，一路跑到收盤；休市日看到報價日期不是今天就提早結束
             n=0
             while [ "$(now)" -lt 540 ]; do
